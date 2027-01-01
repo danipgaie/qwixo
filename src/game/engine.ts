@@ -1,7 +1,8 @@
 export type Mark = 'X' | 'O';
 export type Cell = Mark | '';
 export type Move = { from: number; to: number };
-export type State = { board: Cell[]; turn: Mark; winner: Mark | null; line: number[]; history: Move[] };
+export type Rule = 'none' | 'noReversal' | 'threefold';
+export type State = { rule: Rule; seen: string[]; draw: boolean; board: Cell[]; turn: Mark; winner: Mark | null; line: number[]; history: Move[] };
 
 export const other = (m: Mark): Mark => (m === 'X' ? 'O' : 'X');
 const I = [0, 1, 2, 3, 4];
@@ -13,8 +14,16 @@ export const ALL_MOVES: Move[] = [...Array(25).keys()].flatMap(from => {
   return [...new Set([r * 5, r * 5 + 4, c, 20 + c])].filter(to => to !== from).map(to => ({ from, to }));
 });
 
-export const newGame = (first: Mark = 'X'): State => ({ board: Array<Cell>(25).fill(''), turn: first, winner: null, line: [], history: [] });
-export const legalMoves = (b: Cell[], m: Mark) => ALL_MOVES.filter(v => b[v.from] === '' || b[v.from] === m);
+export const key = (b: Cell[], turn: Mark) => b.map(c => c || '.').join('') + turn;
+export const newGame = (first: Mark = 'X', rule: Rule = 'none'): State => ({ rule, draw: false, seen: [key(Array<Cell>(25).fill(''), first)], board: Array<Cell>(25).fill(''), turn: first, winner: null, line: [], history: [] });
+/** `seen` lists every position so far, ending with the current one. */
+export function legalMoves(b: Cell[], m: Mark, rule: Rule = 'none', seen: string[] = []): Move[] {
+  const moves = ALL_MOVES.filter(v => b[v.from] === '' || b[v.from] === m);
+  const before = seen[seen.length - 2]?.slice(0, 25);
+  if (rule !== 'noReversal' || !before) return moves;
+  return moves.filter(v => key(shift(b, v, m), m).slice(0, 25) !== before);
+}
+export const isThirdTime = (rule: Rule, seen: string[], next: string) => rule === 'threefold' && seen.filter(k => k === next).length >= 2;
 
 /** Removes the item at `from` and pushes `moved` in at `to`, sliding the items between. */
 export function shift<T>(a: T[], { from, to }: Move, moved: T = a[from]): T[] {
@@ -35,9 +44,10 @@ export function judge(board: Cell[], mover: Mark): { winner: Mark | null; line: 
 }
 
 export function play(s: State, move: Move): State {
-  if (s.winner || !legalMoves(s.board, s.turn).some(v => v.from === move.from && v.to === move.to)) throw new Error('Illegal move');
+  if (s.winner || s.draw || !legalMoves(s.board, s.turn, s.rule, s.seen).some(v => v.from === move.from && v.to === move.to)) throw new Error('Illegal move');
   const board = shift(s.board, move, s.turn);
-  return { board, turn: other(s.turn), ...judge(board, s.turn), history: [...s.history, move] };
+  const result = judge(board, s.turn), next = key(board, other(s.turn));
+  return { rule: s.rule, board, turn: other(s.turn), ...result, draw: !result.winner && isThirdTime(s.rule, s.seen, next), seen: [...s.seen, next], history: [...s.history, move] };
 }
 
 /** `human` set: rewind to before that player's latest move. Otherwise rewind one move. */

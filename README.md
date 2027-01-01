@@ -24,5 +24,10 @@ Asset paths are relative, so any repository name works. To force a base path: `B
 ## Design
 `src/game` holds pure rules (`engine.ts`), the AI (`ai.ts`, run in a Web Worker) and tests. `src/App.tsx` is the interface.
 
+## Repetition options (chosen before a game)
+- No restriction.
+- No immediate reversal: you can't restore the board as it was before your opponent's last move. Longer loops remain possible.
+- Threefold repetition: draw when the same board, with the same player to move, appears three times.
+
 ## Rule interpretation
 If one move completes lines for both players, the player who made the move loses.

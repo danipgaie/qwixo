@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_MOVES, Cell, LINES, judge, legalMoves, newGame, play, shift, square, undo } from './engine';
+import { ALL_MOVES, Cell, LINES, judge, key, legalMoves, newGame, play, shift, square, undo } from './engine';
 import { chooseMove } from './ai';
 
 const make = (x: number[], o: number[] = []) => { const b = newGame().board; x.forEach(i => (b[i] = 'X')); o.forEach(i => (b[i] = 'O')); return b; };
@@ -44,6 +44,30 @@ describe('engine', () => {
     expect(play(undo([a, b, c])[1], c.history[1])).toEqual(c);
     expect(newGame().history).toEqual([]);
     expect(square(24)).toBe('E5');
+  });
+});
+describe('repetition rules', () => {
+  // Corner cubes slid back and forth: the fifth and sixth moves only shuffle existing marks.
+  const loop = [{ from: 0, to: 4 }, { from: 20, to: 24 }, { from: 4, to: 0 }, { from: 24, to: 20 }];
+  const run = (rule: 'none' | 'noReversal' | 'threefold', n: number) => Array.from({ length: n }, (_, i) => loop[i % 4]).reduce(play, newGame('X', rule));
+  it('allows loops with no restriction', () => expect(run('none', 16).draw).toBe(false));
+  it('draws on the third occurrence only', () => {
+    expect(run('threefold', 9).draw).toBe(false);
+    const s = run('threefold', 10);
+    expect(s.draw).toBe(true);
+    expect(() => play(s, loop[0])).toThrow();
+  });
+  it('blocks an immediate reversal, for people and the computer', () => {
+    // X swaps past an adjacent O; O doing the same would swap them straight back.
+    const board = make([3], [4]);
+    const s = play({ ...newGame('X', 'noReversal'), board, seen: [key(board, 'X')] }, { from: 3, to: 4 });
+    const swap = { from: 3, to: 4 };
+    expect(() => play(s, swap)).toThrow();
+    expect(() => play({ ...s, rule: 'none' }, swap)).not.toThrow();
+    const ban = JSON.stringify(swap);
+    expect(legalMoves(s.board, s.turn, s.rule, s.seen).map(m => JSON.stringify(m))).not.toContain(ban);
+    for (const level of ['easy', 'medium', 'hard'] as const)
+      expect(JSON.stringify(chooseMove(s.board, s.turn, level, 200, () => 0, s.rule, s.seen))).not.toBe(ban);
   });
 });
 describe('ai', () => {
